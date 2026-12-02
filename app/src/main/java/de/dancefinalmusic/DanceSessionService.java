@@ -315,6 +315,13 @@ public class DanceSessionService extends Service
             String dance = session.getCurrentDanceName();
             if (dance != null) {
                 title = Translations.getDanceName(lang, dance);
+                if (session.getPhase() == DanceSession.PHASE_MUSIC) {
+                    int heapTotal = session.getCurrentHeapTotal();
+                    if (heapTotal > 1) {
+                        title += " " + Translations.getHeapLabel(lang,
+                                session.getCurrentHeapIndex(), heapTotal);
+                    }
+                }
             }
             StringBuilder sb = new StringBuilder();
             int phase = session.getPhase();

@@ -28,6 +28,10 @@ right away, browse the queue, and jump to any track in it.
 - Plays the selected dances one after another, in the order you selected them
 - Music duration (10–300 s) and break between dances (0–60 s)
 - Rounds/burst mode with a break between rounds
+- **Heaps** (shown as **Gruppen** in the German UI) for dancing in several groups
+  when space is tight: each dance is played once per heap (Samba H1, Samba H2, Cha-Cha-Cha H1, ...)
+- Same track for all heaps of a dance within a round, or a fresh random track per heap
+- One heap count for every dance, or per-dance counts (for example Paso Doble only once)
 - Animated countdown ring, remaining time, and progress (dance x/y, round x/y)
 - Skip to next dance and back to the previous one, via buttons or swipe gestures
 - Next track is preloaded so the gap between dances stays short
@@ -80,6 +84,7 @@ app/src/main/java/de/dancefinalmusic/
 
 └── util/
     ├── SettingsManager.java   SharedPreferences, dance lists, folder access, caching
+    ├── HeapStep.java          One dance/heap step of an expanded session round
     ├── DanceCodeFilter.java   Detects a file's dance from its filename
     ├── MusicFocusManager.java Audio focus handling
     ├── VolumeFader.java       Fade-in / fade-out envelope

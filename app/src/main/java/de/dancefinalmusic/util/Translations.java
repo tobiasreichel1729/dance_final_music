@@ -85,6 +85,88 @@ public class Translations {
         return "de".equals(lang) ? "Pause zwischen Runden" : "Break between Rounds";
     }
 
+    public static String getHeaps(String lang) {
+        return "de".equals(lang) ? "Gruppen" : "Heaps";
+    }
+
+    public static String getHeapsHint(String lang) {
+        return "de".equals(lang)
+                ? "Für mehrere Gruppen bei wenig Platz: jeder Tanz wird pro Gruppe gespielt."
+                : "For several groups in little space: every dance is played once per heap.";
+    }
+
+    public static String getHeapCountLabel(String lang) {
+        return "de".equals(lang) ? "Anzahl Gruppen" : "Number of Heaps";
+    }
+
+    public static String getSameMusicInHeaps(String lang) {
+        return "de".equals(lang)
+                ? "Gleiche Musik in allen Gruppen" : "Same music in all heaps";
+    }
+
+    public static String getSameHeapsForAllDances(String lang) {
+        return "de".equals(lang)
+                ? "Gleiche Anzahl für alle Tänze" : "Same count for all dances";
+    }
+
+    public static String getToggleState(String lang, String label, boolean enabled) {
+        return label + ": " + (enabled ? getOn(lang) : getOff(lang));
+    }
+
+    public static String getOn(String lang) {
+        return "de".equals(lang) ? "An" : "On";
+    }
+
+    public static String getHeapLabel(String lang, int index, int total) {
+        return "de".equals(lang)
+                ? "Gruppe " + index + "/" + total
+                : "Heap " + index + "/" + total;
+    }
+
+    public static String getHeapCountsDialogTitle(String lang) {
+        return "de".equals(lang) ? "Gruppen pro Tanz" : "Heaps per Dance";
+    }
+
+    public static String getHeapSummary(String lang, int count, int steps,
+                                        boolean sameMusic, boolean uniform) {
+        boolean german = "de".equals(lang);
+        String groups;
+        if (german) {
+            groups = count == 1 ? "Gruppe" : "Gruppen";
+        } else {
+            groups = count == 1 ? "heap" : "heaps";
+        }
+
+        StringBuilder summary = new StringBuilder();
+        summary.append(count).append(' ').append(groups);
+        summary.append(german ? " · " : " · ");
+        if (sameMusic) {
+            summary.append(german ? "gleiche Musik" : "same music");
+        } else {
+            summary.append(german ? "Musik pro Gruppe" : "music per heap");
+        }
+        if (!uniform) {
+            summary.append(german ? " · eigene Anzahlen" : " · custom counts");
+        }
+        summary.append(german ? " · " : " · ");
+        summary.append(steps).append(german ? " Schritte/Runde" : " steps/round");
+        return summary.toString();
+    }
+
+    public static String getRoundsSummary(String lang, int rounds, int pauseSeconds) {
+        boolean german = "de".equals(lang);
+        String roundWord = german ? (rounds == 1 ? "Runde" : "Runden")
+                : (rounds == 1 ? "round" : "rounds");
+        return rounds + " " + roundWord + " · " + pauseSeconds + "s "
+                + (german ? "Pause" : "break");
+    }
+
+    public static String getHeapCountsDialogHint(String lang, int defaultCount) {
+        return "de".equals(lang)
+                ? "Lege fest, wie oft jeder Tanz gespielt wird (Standard: " + defaultCount + ")."
+                : "Set how often each dance is played (default: " + defaultCount + ").";
+    }
+
     public static String getStart(String lang) {
         return "de".equals(lang) ? "Starten" : "Start";
     }

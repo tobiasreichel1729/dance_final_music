@@ -3,23 +3,28 @@ package de.dancefinalmusic;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import de.dancefinalmusic.databinding.ActivityMainBinding;
@@ -39,6 +44,8 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
     private static final int PAUSE_MAX = 60;
     private static final int ROUNDS_MIN = 1;
     private static final int ROUNDS_MAX = 10;
+    private static final int HEAPS_MIN = 1;
+    private static final int HEAPS_MAX = SettingsManager.MAX_HEAPS;
     private static final int BURST_PAUSE_MIN = 0;
     private static final int BURST_PAUSE_MAX = 60;
     private static final int TEMPO_MIN = 50;
@@ -47,10 +54,14 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
 
     private static final long HOLD_INITIAL_DELAY_MS = 400;
     private static final long HOLD_MIN_DELAY_MS = 40;
+    private static final String STATE_HEAP_EXPANDED = "heapExpanded";
+    private static final String STATE_ROUNDS_EXPANDED = "roundsExpanded";
 
     private ActivityMainBinding binding;
     private SettingsManager settings;
     private String lang = "de";
+    private boolean heapExpanded = false;
+    private boolean roundsExpanded = false;
     private final Handler holdHandler = new Handler(Looper.getMainLooper());
     private long holdDelayMs = HOLD_INITIAL_DELAY_MS;
 
@@ -60,12 +71,24 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
+        if (savedInstanceState != null) {
+            heapExpanded = savedInstanceState.getBoolean(STATE_HEAP_EXPANDED, false);
+            roundsExpanded = savedInstanceState.getBoolean(STATE_ROUNDS_EXPANDED, false);
+        }
+
         settings = SettingsManager.getInstance(this);
         lang = settings.getLanguage();
         applyThemeAndColors();
         setupListeners();
         updateValues();
         de.dancefinalmusic.util.FolderGuard.promptOnFirstRun(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_HEAP_EXPANDED, heapExpanded);
+        outState.putBoolean(STATE_ROUNDS_EXPANDED, roundsExpanded);
     }
 
     @Override
@@ -117,6 +140,7 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         binding.selectDancesCard.setBackgroundColor(surface);
         binding.singleDanceCard.setBackgroundColor(surface);
         binding.musicTimingCard.setBackgroundColor(surface);
+        binding.heapSettingsCard.setBackgroundColor(surface);
         binding.burstSettingsCard.setBackgroundColor(surface);
 
         binding.styleHeader.setTextColor(accent);
@@ -124,16 +148,25 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         binding.selectDancesSublabel.setTextColor(onSurfaceVariant);
         binding.singleDanceTitle.setTextColor(accent);
         binding.musicTimingLabel.setTextColor(accent);
+        binding.heapSettingsLabel.setTextColor(accent);
         binding.burstSettingsLabel.setTextColor(accent);
+        binding.heapSettingsHint.setTextColor(onSurfaceVariant);
+        binding.heapSettingsSummary.setTextColor(onSurfaceVariant);
+        binding.burstSettingsSummary.setTextColor(onSurfaceVariant);
+        binding.heapDancesSublabel.setTextColor(onSurfaceVariant);
+        binding.heapArrow.setTextColor(accent);
+        binding.burstArrow.setTextColor(accent);
 
         binding.durationLabel.setTextColor(onSurface);
         binding.pauseLabel.setTextColor(onSurface);
         binding.tempoLabel.setTextColor(onSurface);
+        binding.heapsLabel.setTextColor(onSurface);
         binding.roundsLabel.setTextColor(onSurface);
         binding.burstPauseLabel.setTextColor(onSurface);
         binding.durationValue.setTextColor(onBg);
         binding.pauseValue.setTextColor(onBg);
         binding.tempoValue.setTextColor(onBg);
+        binding.heapsValue.setTextColor(onBg);
         binding.roundsValue.setTextColor(onBg);
         binding.burstPauseValue.setTextColor(onBg);
 
@@ -144,6 +177,8 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         styleStepperButton(binding.pausePlusBtn, accent);
         styleStepperButton(binding.tempoMinusBtn, accent);
         styleStepperButton(binding.tempoPlusBtn, accent);
+        styleStepperButton(binding.heapsMinusBtn, accent);
+        styleStepperButton(binding.heapsPlusBtn, accent);
         styleStepperButton(binding.roundsMinusBtn, accent);
         styleStepperButton(binding.roundsPlusBtn, accent);
         styleStepperButton(binding.burstPauseMinusBtn, accent);
@@ -197,18 +232,25 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         binding.durationLabel.setText(Translations.getMusicDuration(lang));
         binding.pauseLabel.setText(Translations.getMusicPause(lang));
         binding.tempoLabel.setText(Translations.getTempo(lang));
+        binding.heapSettingsLabel.setText(Translations.getHeaps(lang));
+        binding.heapSettingsHint.setText(Translations.getHeapsHint(lang));
+        binding.heapsLabel.setText(Translations.getHeapCountLabel(lang));
         binding.burstSettingsLabel.setText(Translations.getBurstSettings(lang));
         binding.roundsLabel.setText(Translations.getRoundsCountLabel(lang));
         binding.burstPauseLabel.setText(Translations.getBurstPause(lang));
         binding.startButtonText.setText(Translations.getStart(lang));
+        updateHeapOptions();
     }
 
     private void updateValues() {
         binding.durationValue.setText(settings.getMusicDuration() + "s");
         binding.pauseValue.setText(settings.getMusicPause() + "s");
         binding.tempoValue.setText(Math.round(settings.getTempo() * 100) + "%");
+        binding.heapsValue.setText(String.valueOf(settings.getHeapCount()));
         binding.roundsValue.setText(String.valueOf(settings.getBurstCount()));
         binding.burstPauseValue.setText(settings.getBurstPause() + "s");
+        updateHeapOptions();
+        updateSectionStates();
     }
 
     private String getSelectedDancesSublabel(String lang) {
@@ -230,6 +272,15 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         binding.selectDancesCard.setOnClickListener(v ->
                 startActivity(new Intent(this, DanceSelectActivity.class)));
 
+        binding.heapHeader.setOnClickListener(v -> {
+            heapExpanded = !heapExpanded;
+            updateSectionStates();
+        });
+        binding.burstHeader.setOnClickListener(v -> {
+            roundsExpanded = !roundsExpanded;
+            updateSectionStates();
+        });
+
         binding.standardBtn.setOnClickListener(v -> setDanceStyle("standard"));
         binding.lateinBtn.setOnClickListener(v -> setDanceStyle("latein"));
 
@@ -239,6 +290,8 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         setupHoldToRepeat(binding.pausePlusBtn, () -> changePause(1));
         setupHoldToRepeat(binding.tempoMinusBtn, () -> changeTempo(-TEMPO_STEP));
         setupHoldToRepeat(binding.tempoPlusBtn, () -> changeTempo(TEMPO_STEP));
+        setupHoldToRepeat(binding.heapsMinusBtn, () -> changeHeapCount(-1));
+        setupHoldToRepeat(binding.heapsPlusBtn, () -> changeHeapCount(1));
         setupHoldToRepeat(binding.roundsMinusBtn, () -> changeRounds(-1));
         setupHoldToRepeat(binding.roundsPlusBtn, () -> changeRounds(1));
         setupHoldToRepeat(binding.burstPauseMinusBtn, () -> changeBurstPause(-1));
@@ -254,6 +307,12 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
                 startInlineEdit(binding.pauseValue, settings.getMusicPause(),
                         PAUSE_MIN, PAUSE_MAX, 1, value -> {
                             settings.setMusicPause(value);
+                            updateValues();
+                        }));
+        binding.heapsValue.setOnClickListener(v ->
+                startInlineEdit(binding.heapsValue, settings.getHeapCount(),
+                        HEAPS_MIN, HEAPS_MAX, 1, value -> {
+                            settings.setHeapCount(value);
                             updateValues();
                         }));
         binding.roundsValue.setOnClickListener(v ->
@@ -275,6 +334,20 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
                             SingleDancePlayer.getInstance().updateTempo();
                             updateValues();
                         }));
+
+        binding.sameMusicHeapsBtn.setOnClickListener(v -> {
+            settings.setSameMusicInHeaps(!settings.isSameMusicInHeaps());
+            updateHeapOptions();
+        });
+        binding.sameHeapsAllDancesBtn.setOnClickListener(v -> {
+            boolean enable = !settings.isSameHeapsForAllDances();
+            settings.setSameHeapsForAllDances(enable);
+            updateHeapOptions();
+            if (!enable) {
+                showHeapCountsDialog();
+            }
+        });
+        binding.heapDancesSublabel.setOnClickListener(v -> showHeapCountsDialog());
 
         binding.startButton.setOnClickListener(v -> {
             SingleDancePlayer.getInstance().stop();
@@ -392,6 +465,181 @@ public class MainActivity extends AppCompatActivity implements SingleDancePlayer
         int value = clamp(settings.getBurstPause() + delta, BURST_PAUSE_MIN, BURST_PAUSE_MAX);
         settings.setBurstPause(value);
         updateValues();
+    }
+
+    private void changeHeapCount(int delta) {
+        int value = clamp(settings.getHeapCount() + delta, HEAPS_MIN, HEAPS_MAX);
+        settings.setHeapCount(value);
+        updateValues();
+    }
+
+    private void updateHeapOptions() {
+        String theme = ThemeHelper.getEffectiveTheme(this, settings.getTheme());
+        int accent = ThemeHelper.getAccentColor(settings.getAccentColorIndex());
+        boolean sameMusic = settings.isSameMusicInHeaps();
+        boolean uniform = settings.isSameHeapsForAllDances();
+
+        binding.sameMusicHeapsBtn.setText(Translations.getToggleState(lang,
+                Translations.getSameMusicInHeaps(lang), sameMusic));
+        binding.sameHeapsAllDancesBtn.setText(Translations.getToggleState(lang,
+                Translations.getSameHeapsForAllDances(lang), uniform));
+        applyToggleButton(binding.sameMusicHeapsBtn, sameMusic, accent, theme);
+        applyToggleButton(binding.sameHeapsAllDancesBtn, uniform, accent, theme);
+
+        if (uniform) {
+            binding.heapDancesSublabel.setVisibility(View.GONE);
+        } else {
+            binding.heapDancesSublabel.setVisibility(View.VISIBLE);
+            binding.heapDancesSublabel.setText(buildHeapCountsSummary());
+        }
+
+        updateSectionSummaries();
+    }
+
+    private void updateSectionStates() {
+        binding.heapContent.setVisibility(heapExpanded ? View.VISIBLE : View.GONE);
+        binding.burstContent.setVisibility(roundsExpanded ? View.VISIBLE : View.GONE);
+        binding.heapArrow.setText(heapExpanded ? "▴" : "▾");
+        binding.burstArrow.setText(roundsExpanded ? "▴" : "▾");
+    }
+
+    private void updateSectionSummaries() {
+        List<String> dances = settings.getSelectedDancesList();
+        int steps = settings.buildHeapSteps(dances).size();
+        binding.heapSettingsSummary.setText(Translations.getHeapSummary(lang,
+                settings.getHeapCount(), steps, settings.isSameMusicInHeaps(),
+                settings.isSameHeapsForAllDances()));
+        binding.burstSettingsSummary.setText(Translations.getRoundsSummary(lang,
+                settings.getBurstCount(), settings.getBurstPause()));
+    }
+
+    private String buildHeapCountsSummary() {
+        List<String> dances = settings.getSelectedDancesList();
+        if (dances.isEmpty()) {
+            return Translations.getSelectDancesHint(lang);
+        }
+        int global = settings.getHeapCount();
+        List<String> parts = new ArrayList<>();
+        for (String dance : dances) {
+            int count = settings.getDanceHeapCount(dance);
+            if (count <= 0) count = global;
+            parts.add(Translations.getDanceName(lang, dance) + ": " + count);
+        }
+        return String.join("  ·  ", parts);
+    }
+
+    private void showHeapCountsDialog() {
+        final List<String> dances = settings.getSelectedDancesList();
+        if (dances.isEmpty()) {
+            Toast.makeText(this, Translations.getSelectDancesHint(lang), Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String dialogTheme = ThemeHelper.getEffectiveTheme(this, settings.getTheme());
+        int accent = ThemeHelper.getAccentColor(settings.getAccentColorIndex());
+        int global = settings.getHeapCount();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = dpToPx(20);
+        root.setPadding(pad, dpToPx(16), pad, dpToPx(8));
+        root.addView(ThemeHelper.createDialogTitle(this,
+                Translations.getHeapCountsDialogTitle(lang), dialogTheme));
+
+        TextView hint = new TextView(this);
+        hint.setText(Translations.getHeapCountsDialogHint(lang, global));
+        hint.setTextSize(13);
+        hint.setTextColor(ThemeHelper.getOnSurfaceVariantColor(dialogTheme));
+        hint.setPadding(0, 0, 0, dpToPx(8));
+        root.addView(hint);
+
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        final List<String> rowDances = new ArrayList<>();
+        final List<TextView> rowValues = new ArrayList<>();
+
+        for (String dance : dances) {
+            int initial = settings.getDanceHeapCount(dance);
+            if (initial <= 0) initial = global;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dpToPx(2), 0, dpToPx(2));
+
+            TextView name = new TextView(this);
+            name.setText(Translations.getDanceName(lang, dance));
+            name.setTextSize(15);
+            name.setTextColor(ThemeHelper.getOnSurfaceColor(dialogTheme));
+            row.addView(name, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button minus = new Button(this);
+            minus.setText("-");
+            minus.setTextSize(18);
+            minus.setMinWidth(0);
+            minus.setMinHeight(0);
+            minus.setPadding(0, 0, 0, 0);
+            styleStepperButton(minus, accent);
+            row.addView(minus, new LinearLayout.LayoutParams(dpToPx(44), dpToPx(44)));
+
+            final TextView value = new TextView(this);
+            value.setText(String.valueOf(initial));
+            value.setTextSize(16);
+            value.setTypeface(null, Typeface.BOLD);
+            value.setTextColor(ThemeHelper.getOnSurfaceColor(dialogTheme));
+            value.setGravity(Gravity.CENTER);
+            row.addView(value, new LinearLayout.LayoutParams(dpToPx(48), dpToPx(44)));
+
+            Button plus = new Button(this);
+            plus.setText("+");
+            plus.setTextSize(18);
+            plus.setMinWidth(0);
+            plus.setMinHeight(0);
+            plus.setPadding(0, 0, 0, 0);
+            styleStepperButton(plus, accent);
+            row.addView(plus, new LinearLayout.LayoutParams(dpToPx(44), dpToPx(44)));
+
+            minus.setOnClickListener(v -> {
+                int current = parseCount(value.getText().toString(), global);
+                value.setText(String.valueOf(Math.max(HEAPS_MIN, current - 1)));
+            });
+            plus.setOnClickListener(v -> {
+                int current = parseCount(value.getText().toString(), global);
+                value.setText(String.valueOf(Math.min(HEAPS_MAX, current + 1)));
+            });
+
+            rowDances.add(dance);
+            rowValues.add(value);
+            rows.addView(row);
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(rows);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(260)));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(root)
+                .setNegativeButton(Translations.getCancel(lang), null)
+                .setPositiveButton(Translations.getConfirm(lang), (d, w) -> {
+                    for (int i = 0; i < rowDances.size(); i++) {
+                        settings.setDanceHeapCount(rowDances.get(i),
+                                parseCount(rowValues.get(i).getText().toString(), global));
+                    }
+                    updateValues();
+                })
+                .create();
+        dialog.show();
+        ThemeHelper.styleDialog(dialog, dialogTheme, settings.getAccentColorIndex());
+    }
+
+    private int parseCount(String text, int fallback) {
+        try {
+            return clamp(Integer.parseInt(text.trim()), HEAPS_MIN, HEAPS_MAX);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private int clamp(int value, int min, int max) {

@@ -7,6 +7,10 @@
 - **Select dances** card opens the dance selection screen.
 - **Play single dance** row: buttons for every dance of the current style; tapping a button starts/loops that dance's music directly, tapping again stops it.
 - **Music timing** card: music duration, music break (pause between dances), tempo.
+- **Heaps** card (shown as **Gruppen** in German; before Rounds): number of heaps, same music in all heaps on/off,
+  same count for all dances on/off; with per-dance counts a dialog sets how often each
+  dance is played (e.g. Paso Doble only once). Groups and Rounds are collapsible
+  dropdown cards with a live summary in the header.
 - **Rounds (Burst)** card: number of rounds and break between rounds.
 - Stepper buttons with press-and-hold repeat for all numeric values; values can also be typed directly by tapping the value.
 - Start button: opens the dance timer session (or dance selection if none chosen).
@@ -34,6 +38,11 @@
 - **Music duration** per dance (10–300 s, step 5 s).
 - **Break/pause between dances** (0–60 s).
 - **Rounds (burst mode)**: repeat the whole sequence; **break between rounds** (0–60 s).
+- **Heaps**: when the dancers are split into several groups, a round plays every dance
+  once per heap, in heaps-per-dance order (Samba H1, Samba H2, Cha-Cha-Cha H1, ...).
+  Per-dance heap counts allow a dance with fewer couples (e.g. Paso Doble) to be played
+  only once per round. Within a round the heaps of one dance can share the same track or
+  get a fresh random track each; a new round picks new music.
 - Countdown ring with animated progress.
 - Remaining time display, progress text (dance x/y, round x/y), dots indicating progress.
 - **Skip** next dance and **Back** to previous dance (with history stack) – buttons and horizontal swipe gestures.

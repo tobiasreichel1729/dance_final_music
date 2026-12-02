@@ -368,14 +368,26 @@ public class DanceTimerActivity extends AppCompatActivity implements DanceSessio
                 break;
             case DanceSession.PHASE_MUSIC:
                 if (dances != null && session.getCurrentDanceIndex() < dances.size()) {
-                    phaseLabel.setText(dances.get(session.getCurrentDanceIndex()));
+                    String label = dances.get(session.getCurrentDanceIndex());
+                    int heapTotal = session.getCurrentHeapTotal();
+                    if (heapTotal > 1) {
+                        label += "  ·  " + Translations.getHeapLabel(lang,
+                                session.getCurrentHeapIndex(), heapTotal);
+                    }
+                    phaseLabel.setText(label);
                 }
                 nextDanceLabel.setText("");
                 break;
             case DanceSession.PHASE_PAUSE_BETWEEN_MUSIC:
                 phaseLabel.setText(Translations.getPauseLabel(lang));
                 if (dances != null && session.getCurrentDanceIndex() + 1 < dances.size()) {
-                    nextDanceLabel.setText("\u2192 " + dances.get(session.getCurrentDanceIndex() + 1));
+                    String next = dances.get(session.getCurrentDanceIndex() + 1);
+                    int heapTotal = session.getNextHeapTotal();
+                    if (heapTotal > 1) {
+                        next += "  ·  " + Translations.getHeapLabel(lang,
+                                session.getNextHeapIndex(), heapTotal);
+                    }
+                    nextDanceLabel.setText("\u2192 " + next);
                 } else {
                     nextDanceLabel.setText("");
                 }
@@ -421,10 +433,12 @@ public class DanceTimerActivity extends AppCompatActivity implements DanceSessio
         if (total == 0) return;
 
         int currentIndex = session.getCurrentDanceIndex();
+        // Heap steps can multiply the dot count, so shrink them as the round grows.
+        int size = total > 32 ? dpToPx(3) : total > 20 ? dpToPx(5)
+                : total > 12 ? dpToPx(7) : dpToPx(10);
+        int margin = total > 20 ? dpToPx(1) : dpToPx(3);
         for (int i = 0; i < total; i++) {
             View dot = new View(this);
-            int size = dpToPx(10);
-            int margin = dpToPx(3);
 
             GradientDrawable dotBg = new GradientDrawable();
             dotBg.setShape(GradientDrawable.OVAL);

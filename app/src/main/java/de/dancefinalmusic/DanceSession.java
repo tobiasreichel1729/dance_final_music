@@ -8,13 +8,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import de.dancefinalmusic.util.HeapStep;
 import de.dancefinalmusic.util.MusicFocusManager;
 import de.dancefinalmusic.util.SettingsManager;
 import de.dancefinalmusic.util.VolumeFader;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Stack;
 
 public class DanceSession {
@@ -44,7 +47,9 @@ public class DanceSession {
     private boolean finishing = false;
     private int timeRemaining = 0;
 
-    private List<String> selectedDances;
+    private List<HeapStep> steps = new ArrayList<>();
+    private final Map<String, Uri> roundMusicCache = new HashMap<>();
+    private final Map<Integer, Uri> stepMusicCache = new HashMap<>();
 
     private MediaPlayer mediaPlayer;
     private float lastAppliedTempo = 1.0f;
@@ -164,16 +169,36 @@ public class DanceSession {
     }
 
     public synchronized List<String> getSelectedDances() {
-        if (selectedDances != null && !selectedDances.isEmpty()) {
-            return new ArrayList<>(selectedDances);
+        if (steps.isEmpty() && settings != null) {
+            loadSteps();
         }
-        if (settings != null) {
-            List<String> pending = settings.getSelectedDancesList();
-            if (pending != null && !pending.isEmpty()) {
-                return new ArrayList<>(pending);
-            }
+        List<String> names = new ArrayList<>();
+        for (HeapStep step : steps) {
+            names.add(step.getDance());
         }
-        return new ArrayList<>();
+        return names;
+    }
+
+    public synchronized int getCurrentHeapIndex() {
+        if (currentDanceIndex < 0 || currentDanceIndex >= steps.size()) return 0;
+        return steps.get(currentDanceIndex).getHeapIndex();
+    }
+
+    public synchronized int getCurrentHeapTotal() {
+        if (currentDanceIndex < 0 || currentDanceIndex >= steps.size()) return 0;
+        return steps.get(currentDanceIndex).getHeapTotal();
+    }
+
+    public synchronized int getNextHeapIndex() {
+        int next = currentDanceIndex + 1;
+        if (next < 0 || next >= steps.size()) return 0;
+        return steps.get(next).getHeapIndex();
+    }
+
+    public synchronized int getNextHeapTotal() {
+        int next = currentDanceIndex + 1;
+        if (next < 0 || next >= steps.size()) return 0;
+        return steps.get(next).getHeapTotal();
     }
 
     public void attach(Context context) {
@@ -184,10 +209,18 @@ public class DanceSession {
             if (appContext == null) {
                 this.appContext = context.getApplicationContext();
             }
-            if (selectedDances == null || selectedDances.isEmpty()) {
-                selectedDances = settings.getSelectedDancesList();
+            // Do not rebuild the plan of a running session; refresh the idle preview.
+            if (!isActive()) {
+                loadSteps();
             }
         }
+    }
+
+    private void loadSteps() {
+        List<String> dances = settings != null
+                ? settings.getSelectedDancesList() : new ArrayList<>();
+        steps = settings != null
+                ? settings.buildHeapSteps(dances) : new ArrayList<>();
     }
 
     public synchronized boolean hasHistory() {
@@ -195,20 +228,19 @@ public class DanceSession {
     }
 
     public synchronized String getCurrentDanceName() {
-        if (selectedDances == null || currentDanceIndex < 0 || currentDanceIndex >= selectedDances.size()) {
+        if (currentDanceIndex < 0 || currentDanceIndex >= steps.size()) {
             return null;
         }
-        return selectedDances.get(currentDanceIndex);
+        return steps.get(currentDanceIndex).getDance();
     }
 
     public synchronized String getNextDanceName() {
-        if (selectedDances == null) return null;
         if (currentPhase == PHASE_PAUSE_BETWEEN_MUSIC
-                && currentDanceIndex + 1 < selectedDances.size()) {
-            return selectedDances.get(currentDanceIndex + 1);
+                && currentDanceIndex + 1 < steps.size()) {
+            return steps.get(currentDanceIndex + 1).getDance();
         }
-        if (currentPhase == PHASE_ROUND_BREAK && !selectedDances.isEmpty()) {
-            return selectedDances.get(0);
+        if (currentPhase == PHASE_ROUND_BREAK && !steps.isEmpty()) {
+            return steps.get(0).getDance();
         }
         return null;
     }
@@ -216,28 +248,27 @@ public class DanceSession {
     // --- Control ---
 
     public void start(Context context) {
+        final Uri firstSong;
         synchronized (this) {
             if (isRunning) return;
             this.settings = SettingsManager.getInstance(context);
             this.appContext = context.getApplicationContext();
-            selectedDances = settings.getSelectedDancesList();
-        }
-        if (selectedDances == null || selectedDances.isEmpty()) return;
+            loadSteps();
+            if (steps.isEmpty()) return;
 
-        final Uri firstSong;
-        synchronized (this) {
-            firstSong = getNextRandomUri();
-        }
-        if (firstSong == null) {
-            notifyListeners();
-            return;
-        }
-
-        synchronized (this) {
             currentDanceIndex = 0;
             currentRound = 0;
             totalRounds = settings.getBurstCount();
             if (totalRounds < 1) totalRounds = 1;
+            roundMusicCache.clear();
+            stepMusicCache.clear();
+
+            firstSong = getNextRandomUri();
+            if (firstSong == null) {
+                notifyListeners();
+                return;
+            }
+
             isRunning = true;
             finishing = false;
             history.clear();
@@ -284,6 +315,8 @@ public class DanceSession {
             currentRound = 0;
             timeRemaining = 0;
             history.clear();
+            roundMusicCache.clear();
+            stepMusicCache.clear();
         }
         releaseAllPlayers();
         if (focusManager != null) {
@@ -389,10 +422,23 @@ public class DanceSession {
     }
 
     private Uri getNextRandomUri() {
-        if (selectedDances == null || currentDanceIndex >= selectedDances.size()) return null;
+        if (currentDanceIndex < 0 || currentDanceIndex >= steps.size()) return null;
         String style = settings.getDanceStyle();
-        String danceName = selectedDances.get(currentDanceIndex);
-        return settings.getRandomAudioFromFolder(appContext, style, danceName);
+        String danceName = steps.get(currentDanceIndex).getDance();
+
+        if (settings.isSameMusicInHeaps()) {
+            Uri cached = roundMusicCache.get(danceName);
+            if (cached != null) return cached;
+            Uri uri = settings.getRandomAudioFromFolder(appContext, style, danceName);
+            if (uri != null) roundMusicCache.put(danceName, uri);
+            return uri;
+        }
+
+        Uri cached = stepMusicCache.get(currentDanceIndex);
+        if (cached != null) return cached;
+        Uri uri = settings.getRandomAudioFromFolder(appContext, style, danceName);
+        if (uri != null) stepMusicCache.put(currentDanceIndex, uri);
+        return uri;
     }
 
     private void preloadNextSong() {
@@ -589,7 +635,7 @@ public class DanceSession {
     }
 
     private void advanceFromPauseOrNextDance(boolean applauseAtEnd) {
-        boolean hasNextDance = currentDanceIndex + 1 < selectedDances.size();
+        boolean hasNextDance = currentDanceIndex + 1 < steps.size();
         boolean hasNextRound = currentRound + 1 < totalRounds;
 
         if (hasNextDance) {
@@ -644,7 +690,7 @@ public class DanceSession {
         releasePlayer(mediaPlayer);
         mediaPlayer = null;
 
-        if (currentDanceIndex < selectedDances.size()) {
+        if (currentDanceIndex < steps.size()) {
             currentPhase = PHASE_MUSIC;
             timeRemaining = settings.getMusicDuration();
             Uri song = getNextRandomUri();
@@ -678,6 +724,8 @@ public class DanceSession {
             currentRound = 0;
             timeRemaining = 0;
             history.clear();
+            roundMusicCache.clear();
+            stepMusicCache.clear();
             mp = mediaPlayer;
             mediaPlayer = null;
         }
@@ -728,6 +776,8 @@ public class DanceSession {
 
     private void startNextRound() {
         currentDanceIndex = 0;
+        roundMusicCache.clear();
+        stepMusicCache.clear();
         currentPhase = PHASE_MUSIC;
         timeRemaining = settings.getMusicDuration();
         Uri song = getNextRandomUri();
@@ -736,7 +786,7 @@ public class DanceSession {
     }
 
     private void preloadNextSongForNext() {
-        if (currentDanceIndex + 1 < selectedDances.size()) {
+        if (currentDanceIndex + 1 < steps.size()) {
             currentDanceIndex++;
             preloadNextSong();
             currentDanceIndex--;

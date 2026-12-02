@@ -31,6 +31,10 @@ public class SettingsManager {
     private static final String KEY_MUSIC_PAUSE = "musicPause";
     private static final String KEY_BURST_COUNT = "burstCount";
     private static final String KEY_BURST_PAUSE = "burstPause";
+    private static final String KEY_HEAP_COUNT = "heapCount";
+    private static final String KEY_SAME_MUSIC_IN_HEAPS = "sameMusicInHeaps";
+    private static final String KEY_SAME_HEAPS_FOR_ALL_DANCES = "sameHeapsForAllDances";
+    private static final String KEY_DANCE_HEAP_COUNTS = "danceHeapCounts";
     private static final String KEY_THEME = "theme";
     private static final String KEY_LANGUAGE = "language";
     private static final String KEY_ACCENT_COLOR_INDEX = "accentColorIndex";
@@ -51,6 +55,10 @@ public class SettingsManager {
     private static final int DEFAULT_MUSIC_PAUSE = 30;
     private static final int DEFAULT_BURST_COUNT = 1;
     private static final int DEFAULT_BURST_PAUSE = 60;
+    private static final int DEFAULT_HEAP_COUNT = 1;
+    private static final boolean DEFAULT_SAME_MUSIC_IN_HEAPS = true;
+    private static final boolean DEFAULT_SAME_HEAPS_FOR_ALL_DANCES = true;
+    private static final String DEFAULT_DANCE_HEAP_COUNTS = "{}";
     private static final String DEFAULT_THEME = "system";
     private static final String DEFAULT_LANGUAGE = "de";
     private static final int DEFAULT_ACCENT_COLOR_INDEX = 0;
@@ -219,6 +227,8 @@ public class SettingsManager {
                 renameInLegacyDancesJson(prefs.getString(KEY_SELECTED_DANCES, DEFAULT_SELECTED_DANCES)));
         editor.putString(KEY_MUSIC_FOLDER_PATHS,
                 renameInFolderPathsJson(prefs.getString(KEY_MUSIC_FOLDER_PATHS, DEFAULT_MUSIC_FOLDER_PATHS)));
+        editor.putString(KEY_DANCE_HEAP_COUNTS,
+                renameInCountsJson(prefs.getString(KEY_DANCE_HEAP_COUNTS, DEFAULT_DANCE_HEAP_COUNTS)));
 
         for (String old : RENAMED_DANCES.keySet()) {
             String renamed = RENAMED_DANCES.get(old);
@@ -267,6 +277,22 @@ public class SettingsManager {
                         ? RENAMED_DANCES.get(dance) : dance);
             }
             return renamed.toString();
+        } catch (JSONException e) {
+            e.printStackTrace();
+            return json;
+        }
+    }
+
+    private static String renameInCountsJson(String json) {
+        try {
+            JSONObject root = new JSONObject(json);
+            for (String old : RENAMED_DANCES.keySet()) {
+                if (root.has(old)) {
+                    root.put(RENAMED_DANCES.get(old), root.getInt(old));
+                    root.remove(old);
+                }
+            }
+            return root.toString();
         } catch (JSONException e) {
             e.printStackTrace();
             return json;
@@ -335,6 +361,115 @@ public class SettingsManager {
         int clamped = Math.max(1, Math.min(30, pause));
         prefs.edit().putInt(KEY_BURST_PAUSE, clamped).apply();
         notifyListeners(KEY_BURST_PAUSE, clamped);
+    }
+
+    // Heaps
+    // When not enough space is available, the dancers are split into several heaps.
+    // A round then plays every dance once per heap (Samba 1, Samba 2, ...).
+    public static final int MAX_HEAPS = 10;
+
+    public int getHeapCount() {
+        return Math.max(1, Math.min(MAX_HEAPS, prefs.getInt(KEY_HEAP_COUNT, DEFAULT_HEAP_COUNT)));
+    }
+
+    public void setHeapCount(int count) {
+        int clamped = Math.max(1, Math.min(MAX_HEAPS, count));
+        prefs.edit().putInt(KEY_HEAP_COUNT, clamped).apply();
+        notifyListeners(KEY_HEAP_COUNT, clamped);
+    }
+
+    // True: every heap of a dance hears the same track within one round.
+    // False: each heap gets its own random track.
+    public boolean isSameMusicInHeaps() {
+        return prefs.getBoolean(KEY_SAME_MUSIC_IN_HEAPS, DEFAULT_SAME_MUSIC_IN_HEAPS);
+    }
+
+    public void setSameMusicInHeaps(boolean sameMusic) {
+        prefs.edit().putBoolean(KEY_SAME_MUSIC_IN_HEAPS, sameMusic).apply();
+        notifyListeners(KEY_SAME_MUSIC_IN_HEAPS, sameMusic);
+    }
+
+    // True: every dance uses getHeapCount(). False: per-dance counts below apply.
+    public boolean isSameHeapsForAllDances() {
+        return prefs.getBoolean(KEY_SAME_HEAPS_FOR_ALL_DANCES, DEFAULT_SAME_HEAPS_FOR_ALL_DANCES);
+    }
+
+    public void setSameHeapsForAllDances(boolean sameHeaps) {
+        prefs.edit().putBoolean(KEY_SAME_HEAPS_FOR_ALL_DANCES, sameHeaps).apply();
+        notifyListeners(KEY_SAME_HEAPS_FOR_ALL_DANCES, sameHeaps);
+    }
+
+    // Per-dance heap count. 0 means "not configured, use the global heap count".
+    public int getDanceHeapCount(String dance) {
+        if (dance == null) return 0;
+        try {
+            JSONObject root = new JSONObject(getDanceHeapCountsRaw());
+            return Math.max(0, Math.min(MAX_HEAPS, root.optInt(dance, 0)));
+        } catch (JSONException e) {
+            e.printStackTrace();
+            return 0;
+        }
+    }
+
+    public void setDanceHeapCount(String dance, int count) {
+        if (dance == null) return;
+        try {
+            JSONObject root = new JSONObject(getDanceHeapCountsRaw());
+            if (count <= 0) {
+                root.remove(dance);
+            } else {
+                root.put(dance, Math.max(1, Math.min(MAX_HEAPS, count)));
+            }
+            prefs.edit().putString(KEY_DANCE_HEAP_COUNTS, root.toString()).apply();
+            notifyListeners(KEY_DANCE_HEAP_COUNTS, root.toString());
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public Map<String, Integer> getDanceHeapCounts() {
+        Map<String, Integer> counts = new HashMap<>();
+        try {
+            JSONObject root = new JSONObject(getDanceHeapCountsRaw());
+            for (Iterator<String> it = root.keys(); it.hasNext(); ) {
+                String dance = it.next();
+                counts.put(dance, Math.max(1, Math.min(MAX_HEAPS, root.optInt(dance, 0))));
+            }
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
+        return counts;
+    }
+
+    public void clearDanceHeapCounts() {
+        prefs.edit().putString(KEY_DANCE_HEAP_COUNTS, DEFAULT_DANCE_HEAP_COUNTS).apply();
+        notifyListeners(KEY_DANCE_HEAP_COUNTS, DEFAULT_DANCE_HEAP_COUNTS);
+    }
+
+    private String getDanceHeapCountsRaw() {
+        return prefs.getString(KEY_DANCE_HEAP_COUNTS, DEFAULT_DANCE_HEAP_COUNTS);
+    }
+
+    /**
+     * Expands the selected dances into playable heap steps for one round.
+     * Order is heaps per dance: Samba H1, Samba H2, Cha-Cha-Cha H1, ...
+     */
+    public List<HeapStep> buildHeapSteps(List<String> dances) {
+        List<HeapStep> steps = new ArrayList<>();
+        if (dances == null) return steps;
+
+        int globalCount = getHeapCount();
+        boolean uniform = isSameHeapsForAllDances();
+        for (String dance : dances) {
+            if (dance == null || dance.isEmpty()) continue;
+            int count = uniform ? globalCount : getDanceHeapCount(dance);
+            if (count <= 0) count = globalCount;
+            count = Math.max(1, Math.min(MAX_HEAPS, count));
+            for (int heap = 1; heap <= count; heap++) {
+                steps.add(new HeapStep(dance, heap, count));
+            }
+        }
+        return steps;
     }
 
     // Theme
